@@ -2,7 +2,8 @@
 
 ![Project](https://img.shields.io/badge/project-selfcore--api-475569?style=flat-square) ![Python](https://img.shields.io/badge/Python-3.12-3776ab?style=flat-square) ![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?style=flat-square) ![Render](https://img.shields.io/badge/Render-Free-475569?style=flat-square)
 
-## Index
+<details>
+<summary><strong>☰ Index</strong></summary>
 
 - [About](#about)
 - [Local Development](#local-development)
@@ -11,6 +12,8 @@
 - [Validation](#validation)
 - [Version Control](#version-control)
 - [Project Structure](#project-structure)
+
+</details>
 
 ## About
 
