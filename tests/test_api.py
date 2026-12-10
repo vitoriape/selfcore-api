@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 from main import app, VERSION
 
-client = TestClient(app)
+client = TestClient(app, headers={"Authorization": "Bearer selfcore_public_demo_v1"})
 
 @pytest.mark.parametrize("tipo,valor", [("cpf", "52998224725"), ("cpf", "12345678909"), ("cnpj", "11222333000181"), ("cnpj", "12ABC34501DE35"), ("cnpj", "12abc34501de35")])
 def test_valid_documents(tipo, valor):
@@ -39,10 +39,12 @@ def test_strict_requests(path,body):
 def test_health_and_schema():
     assert client.get("/health").json()=={"status":"ok","version":VERSION}
     schema=client.get("/openapi.json").json()
-    assert schema["info"]=={"title":"Selfcore API","description":"Name and Brazilian document validation.","version":VERSION}
+    assert schema["info"]["title"] == "Selfcore API"
+    assert schema["info"]["version"] == VERSION
+    assert "selfcore_public_demo_v1" in schema["tags"][0]["description"]
     assert set(schema["paths"])=={"/health","/validations/name","/validations/document"}
-    assert schema["x-tagGroups"]==[{"name":"General","tags":["Validations"]},{"name":"Health","tags":["Server"]}]
-    assert "securitySchemes" not in schema["components"]
+    assert schema["x-tagGroups"]==[{"name":"Home", "tags":["About"]},{"name":"General","tags":["Validations"]},{"name":"Health","tags":["Server"]}]
+    assert schema["components"]["securitySchemes"]["HTTPBearer"]["scheme"] == "bearer"
     assert client.get("/health/db").status_code==404
 
 def test_documentation_assets_and_scope():
@@ -51,7 +53,7 @@ def test_documentation_assets_and_scope():
         assert client.get(path).status_code==200
     html=client.get("/docs").text
     assert "Selfcore API" in html
-    assert not any(s in html.lower() for s in ["database","sql server","cecilia","personal-api","deployment","theme"])
+    assert not any(s in html.lower() for s in ["database","sql server","cecilia","personal-api","deployment"])
     assert "cdn" not in html
 
 def test_single_version_source_and_free_plan():
@@ -61,3 +63,14 @@ def test_single_version_source_and_free_plan():
     config=(root/"render.yaml").read_text()
     assert "plan: free" in config and "--port $PORT --workers 1" in config
     assert "databases:" not in config
+
+@pytest.mark.parametrize("token", [None, "wrong", "Bearer wrong", "Basic selfcore_public_demo_v1", "Bearer \u2603"])
+def test_authentication(token):
+    anonymous = TestClient(app)
+    headers = {} if token is None else {"Authorization": token.encode("utf-8")}
+    for path in ["/validations/name", "/validations/document", "/mcp/"]:
+        response = anonymous.post(path, json={}, headers=headers)
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Bearer"
+    assert anonymous.get("/health").status_code == 200
+    assert anonymous.get("/openapi.json").status_code == 200

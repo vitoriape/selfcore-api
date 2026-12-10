@@ -6,6 +6,7 @@
 <summary><strong>☰ Index</strong></summary>
 
 - [About](#about)
+- [Authentication and AI clients](#authentication-and-ai-clients)
 - [Local Development](#local-development)
 - [Architecture](#architecture)
 - [Render Deployment](#render-deployment)
@@ -19,7 +20,31 @@
 
 A lightweight FastAPI service for name validation, Brazilian document checksums and API health. Its dark documentation interface includes an interactive request explorer and grouped navigation. The API UI at `/docs` is the endpoint reference.
 
-Validation results describe syntax and check digits, not identity or registration status. Requests are processed in memory; application code does not persist submitted values. The initial API is public and requires no credentials.
+Validation results describe syntax and check digits, not identity or registration status. Requests are processed in memory; application code does not persist submitted values. Validation REST endpoints and MCP require the intentionally public demo credential documented below.
+
+## Authentication and AI clients
+
+Public demo token: `selfcore_public_demo_v1`
+
+Send `Authorization: Bearer selfcore_public_demo_v1` to validation endpoints. Health, documentation and OpenAPI remain public. This shared token is for testing stateless services; it is not a private security boundary. Use synthetic inputs.
+
+```bash
+curl -X POST https://selfcore-api.onrender.com/validations/name \
+  -H 'Authorization: Bearer selfcore_public_demo_v1' \
+  -H 'Content-Type: application/json' -d '{"nome":"Maria da Silva"}'
+```
+
+### MCP
+
+Use a Streamable HTTP client with URL `https://selfcore-api.onrender.com/mcp/` and the same Authorization header. Substitute your Render service hostname if different. No OAuth flow or private credential is required.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `validate_name` | `name`: string, 1–128 characters | Normalized name and validation result |
+| `validate_document` | `document_type`: `cpf` or `cnpj`; `value`: string, 1–128 characters | Checksum result |
+| `service_health` | None | Process status and version |
+
+Tools reuse the REST validation services and are read-only, with no database, filesystem or command access. The server uses stateless JSON Streamable HTTP in the same web process. DNS rebinding protection permits local development and the Render hostname supplied by `RENDER_EXTERNAL_HOSTNAME`. Custom domains require updating that allowlist.
 
 ## Local Development
 
@@ -72,7 +97,7 @@ Optional desktop/mobile browser checks use an installed Microsoft Edge:
 
 ```powershell
 python -m pip install playwright
-# With the local API running on port 8817:
+# With the local API running on port 8827:
 python scripts/smoke_ui.py
 ```
 
@@ -88,7 +113,7 @@ Before changing a request or response, review the public contract and update tes
 
 `VERSION` is the authoritative application version. FastAPI metadata, OpenAPI, `/health` and the UI read it directly. The [changelog](CHANGELOG.md#versioning) defines semantic version increments and release naming.
 
-Commit `VERSION`, the matching changelog entry and related implementation together. Tag releases as `v1.0.0`; the release title is `selfcore-api 1.0.0`. Release notes link to the changelog and compare view. Never replace an existing release tag.
+Commit `VERSION`, the matching changelog entry and related implementation together. Tag releases as `v2.0.0`; the release title is `selfcore-api 2.0.0`. Release notes link to the changelog and compare view. Never replace an existing release tag.
 
 ## Project Structure
 

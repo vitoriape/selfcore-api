@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0] - 2026-12-10
+
+- Add dark ReDoc reference with an interactive request tester.
+- Require the documented public demo bearer token on validation endpoints.
+- Add authenticated, stateless Streamable HTTP MCP validation tools at `/mcp/`.
+- Keep validation request and response fields compatible with version 1.
+
 ## [1.0.0] - 2026-12-10
 
 - Name and CPF/CNPJ validation services with stable request and response fields.

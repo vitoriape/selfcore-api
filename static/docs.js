@@ -1,24 +1,54 @@
 "use strict";
-const $=id=>document.getElementById(id);
-const operations={name:{path:"/validations/name",method:"POST",summary:"Validate Name",example:{nome:"Maria da Silva"}},document:{path:"/validations/document",method:"POST",summary:"Validate Document",example:{tipo:"cpf",valor:"52998224725"}},health:{path:"/health",method:"GET",summary:"Service Status"}};
-let schema,current;
-const mobile=matchMedia("(max-width: 700px)");
-function syncNavigation(){ $("sidebar").inert=mobile.matches&&!document.body.classList.contains("nav-open"); }
-mobile.addEventListener("change",syncNavigation);
-function closeMenu(){document.body.classList.remove("nav-open");$("menu").setAttribute("aria-expanded","false");$("menu").setAttribute("aria-label","Open navigation");$("backdrop").hidden=true;syncNavigation();}
-$("menu").onclick=()=>{const open=!document.body.classList.contains("nav-open");document.body.classList.toggle("nav-open",open);$("menu").setAttribute("aria-expanded",String(open));$("menu").setAttribute("aria-label",open?"Close navigation":"Open navigation");$("backdrop").hidden=!open;syncNavigation();if(open)$("search").focus();};
-$("backdrop").onclick=closeMenu;document.addEventListener("keydown",event=>{if(event.key==="Escape"){closeMenu();$("menu").focus();}});
-$("search").oninput=()=>{const term=$("search").value.trim().toLowerCase();let matches=0;document.querySelectorAll("nav .operation").forEach(link=>{link.hidden=!link.textContent.toLowerCase().includes(term);if(!link.hidden)matches++;});$("no-results").hidden=matches>0;};
-function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;}
-function resolve(value){return value?.$ref?schema.components.schemas[value.$ref.split("/").pop()]:value;}
-function fields(title,definition){const part=resolve(definition);if(!part?.properties)return;$("content").append(el("h2",title));const table=el("table"),head=el("tr");for(const t of ["Field","Type","Required"])head.append(el("th",t));const thead=el("thead");thead.append(head);table.append(thead);const body=el("tbody");for(const [name,property] of Object.entries(part.properties)){const row=el("tr"),field=el("td");field.append(el("code",name));let type=property.type||property.anyOf?.map(p=>p.type||"object").join(" / ")||"string";if(property.enum)type+=" · "+property.enum.join(", ");row.append(field,el("td",type),el("td",part.required?.includes(name)?"Yes":"No"));body.append(row);}table.append(body);$("content").append(table);}
-function render(){if(!schema)return;const key=location.hash.slice(1)||"about";current=operations[key];$("content").replaceChildren();document.querySelectorAll("nav a").forEach(a=>{const active=a.hash==="#"+(current?key:"about");a.classList.toggle("active",active);if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});$("console").hidden=!current;closeMenu();
- if(!current){$("content").append(el("h1","Selfcore API"),el("p","Name and Brazilian document validation."));const links=el("div",undefined,"overview-links");for(const [id,op] of Object.entries(operations)){const link=el("a",op.summary);link.href="#"+id;links.append(link);}$("content").append(links);return;}
- const operation=schema.paths[current.path][current.method.toLowerCase()];$("content").append(el("h1",operation.summary));const route=el("div",undefined,"route");route.append(el("span",current.method,"method"+(current.method==="GET"?" get":"")),el("code",current.path));$("content").append(route,el("p",operation.description));fields("Request body",operation.requestBody?.content?.["application/json"]?.schema);fields("Response",operation.responses["200"].content["application/json"].schema);$("content").append(el("p",current.method==="POST"?"200 · Validation result    422 · Invalid request":"200 · Service is responding"));
- $("request-path").textContent=current.method+" "+current.path;$("body").hidden=$("body-label").hidden=current.method==="GET";$("body").value=JSON.stringify(current.example||{},null,2);$("response-status").textContent="";$("response").textContent="Send a request to see the response.";
+const operations = {
+  validarNome: {path:"/validations/name", body:{nome:"Maria da Silva"}},
+  validarDocumento: {path:"/validations/document", body:{tipo:"cpf",valor:"52998224725"}}
+};
+const dialog = document.getElementById("tester");
+let current, opener;
+function addTesters() {
+  for (const [id, operation] of Object.entries(operations)) {
+    const section = document.querySelector(`[data-section-id="operation/${id}"]`);
+    if (!section || section.querySelector(".try-request")) continue;
+    const button = document.createElement("button");
+    button.className = "try-request";
+    button.textContent = "Try it";
+    button.addEventListener("click", () => {
+      current = operation; opener = button;
+      document.getElementById("endpoint").textContent = "POST " + operation.path;
+      document.getElementById("payload").value = JSON.stringify(operation.body, null, 2);
+      document.getElementById("response").textContent = "Response will appear here.";
+      document.getElementById("request-status").textContent = "Use synthetic examples. Submitted values are not stored by the application.";
+      dialog.showModal();
+    });
+    const heading = section.querySelector("h2");
+    if (heading) heading.insertAdjacentElement("afterend", button);
+  }
 }
-$("request-form").onsubmit=async event=>{event.preventDefault();if(!current)return;const selected={...current},requestedHash=location.hash;$("send").disabled=true;$("response-status").textContent="Sending…";try{const options={method:selected.method,signal:AbortSignal.timeout(30000)};if(selected.method==="POST"){options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(JSON.parse($("body").value));}const result=await fetch(selected.path,options);const data=await result.json();if(location.hash!==requestedHash)return;$("response-status").textContent="HTTP "+result.status;$("response").textContent=JSON.stringify(data,null,2);}catch(error){if(location.hash===requestedHash){$("response-status").textContent="Request failed";$("response").textContent=error instanceof SyntaxError?"Enter valid JSON.":"Unable to complete the request. Try again.";}}finally{$("send").disabled=false;}};
-$("copy").onclick=async()=>{if(!current)return;let command="curl -X "+current.method+" '"+location.origin+current.path+"'";if(current.method==="POST"){try{const json=JSON.stringify(JSON.parse($("body").value));command+=" -H 'Content-Type: application/json' --data '"+json.replaceAll("'","'\\''")+"'";}catch{$("response").textContent="Enter valid JSON before copying.";return;}}try{await navigator.clipboard.writeText(command);$("copy").textContent="Copied";setTimeout(()=>$("copy").textContent="Copy cURL",1500);}catch{$("response").textContent=command;}};
-window.addEventListener("hashchange",render);
-syncNavigation();
-fetch("/openapi.json").then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{schema=data;$("version").textContent="v"+schema.info.version;render();}).catch(()=>{$("content").replaceChildren(el("h1","Selfcore API"),el("p","Unable to load documentation. Reload to try again."));});
+dialog.addEventListener("close", () => opener?.focus());
+document.getElementById("send").addEventListener("click", async function () {
+  const status = document.getElementById("request-status");
+  try {
+    const body = JSON.parse(document.getElementById("payload").value);
+    this.disabled = true; status.textContent = "Sending request…";
+    const response = await fetch(current.path, {method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer " + document.getElementById("token").value.trim()}, body:JSON.stringify(body), signal:AbortSignal.timeout(30000)});
+    const result = await response.json();
+    status.textContent = `HTTP ${response.status}`;
+    document.getElementById("response").textContent = JSON.stringify(result, null, 2);
+  } catch (error) { status.textContent = error instanceof SyntaxError ? "Enter valid JSON before sending." : "Request failed or timed out. Please try again."; }
+  finally {this.disabled = false;}
+});
+document.getElementById("copy").addEventListener("click", async () => {
+  const quote = value => "'" + value.replaceAll("'", "'" + String.fromCharCode(92) + "''") + "'";
+  try {
+    const body = JSON.stringify(JSON.parse(document.getElementById("payload").value));
+    await navigator.clipboard.writeText(`curl -X POST ${quote(location.origin + current.path)} -H ${quote("Authorization: Bearer " + document.getElementById("token").value.trim())} -H 'Content-Type: application/json' -d ${quote(body)}`);
+    document.getElementById("request-status").textContent = "cURL copied.";
+  } catch {document.getElementById("request-status").textContent = "Could not copy. Check the JSON and clipboard permissions.";}
+});
+Redoc.init("/openapi.json", {
+ disableGoogleFont:true, hideDownloadButtons:false, hideHostname:true, requiredPropsFirst:true,
+ theme:{colors:{primary:{main:"#67cddd"},text:{primary:"#dce5eb",secondary:"#a6b9c6"},border:{dark:"#38505e",light:"#293e4b"},http:{post:"#16799c",get:"#287e65"}},
+ typography:{fontSize:"15px",fontFamily:"Segoe UI, Arial, sans-serif",headings:{fontFamily:"Segoe UI, Arial, sans-serif",fontWeight:"400"},code:{fontFamily:"Consolas, monospace",color:"#7fd7df",backgroundColor:"#182c38"}},
+ sidebar:{width:"260px",backgroundColor:"#14212a",textColor:"#b9ccd7",activeTextColor:"#7cdeea",groupItems:{textTransform:"uppercase"}},
+ rightPanel:{backgroundColor:"#1c2c36",textColor:"#e3edf2"},codeBlock:{backgroundColor:"#0b151c"},schema:{linesColor:"#38505e",nestedBackground:"#172731"}}
+}, document.getElementById("redoc"), () => {addTesters(); new MutationObserver(addTesters).observe(document.getElementById("redoc"),{childList:true,subtree:true});});
