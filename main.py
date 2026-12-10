@@ -1,0 +1,47 @@
+"""Selfcore API: stateless validation and process health."""
+from pathlib import Path
+import re
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.openapi.utils import get_openapi
+from schemas.validations import NameInput, DocumentInput, NameResult, DocumentResult, HealthResult
+from services.namevalid import validate_name
+from services.docvalid import validate_cpf, validate_cnpj
+
+ROOT = Path(__file__).resolve().parent
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", VERSION):
+    raise RuntimeError("VERSION must contain a stable semantic version")
+app = FastAPI(title="Selfcore API", version=VERSION, description="Name and Brazilian document validation.", docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+app.mount("/assets", StaticFiles(directory=ROOT / "assets"), name="assets")
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/docs")
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    return FileResponse(ROOT / "static/index.html")
+
+@app.post("/validations/name", response_model=NameResult, tags=["Validations"], operation_id="validarNome", summary="Validate Name", description="Validate and format a personal name. Returns the original value, normalized casing and a validation result.")
+def name(body: NameInput):
+    return validate_name(body.nome)
+
+@app.post("/validations/document", response_model=DocumentResult, tags=["Validations"], operation_id="validarDocumento", summary="Validate Document", description="Validate unformatted CPF or numeric/alphanumeric CNPJ check digits. This does not verify identity or registration.")
+def document(body: DocumentInput):
+    valid, status, notes = (validate_cpf if body.tipo == "cpf" else validate_cnpj)(body.valor)
+    return {"valid_doc": valid, "status": status, "notes": notes}
+
+@app.get("/health", response_model=HealthResult, tags=["Server"], operation_id="checkService", summary="Service Status", description="Check whether the API process is responding.")
+def health():
+    return {"status": "ok", "version": VERSION}
+
+def grouped_openapi():
+    if app.openapi_schema is None:
+        schema = get_openapi(title=app.title, version=app.version, description=app.description, routes=app.routes)
+        schema["x-tagGroups"] = [{"name":"General", "tags":["Validations"]}, {"name":"Health", "tags":["Server"]}]
+        app.openapi_schema = schema
+    return app.openapi_schema
+app.openapi = grouped_openapi
